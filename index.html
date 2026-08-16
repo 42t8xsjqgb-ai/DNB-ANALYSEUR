@@ -1,0 +1,852 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>PERDIRFORMANCE - DNB ANALYSEUR V4</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/3.9.1/chart.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/chartjs-plugin-datalabels/2.2.0/chartjs-plugin-datalabels.min.js"></script>
+    
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap');
+        
+        body { font-family: 'Inter', sans-serif; }
+
+        @media print {
+            @page {
+                size: A4;
+                margin: 0; 
+            }
+
+            .no-print { display: none !important; }
+            
+            body { 
+                background: white !important; 
+                padding: 0 !important; 
+                margin: 0 !important; 
+                -webkit-print-color-adjust: exact !important; 
+                print-color-adjust: exact !important; 
+            }
+            
+            #main-content.force-print { 
+                display: block !important; 
+                width: 100% !important;
+                max-width: none !important;
+                padding: 1cm !important;
+            }
+
+            #section-stats.print-view {
+                display: block !important;
+            }
+
+            .chart-container {
+                break-inside: avoid !important;
+                page-break-inside: avoid !important;
+                margin-bottom: 2rem !important;
+                height: 420px !important;
+                width: 100% !important;
+                border: 1px solid #f1f5f9 !important;
+                padding: 1rem !important;
+            }
+
+            .table-container {
+                break-inside: avoid !important;
+                page-break-inside: avoid !important;
+                margin-bottom: 2rem !important;
+            }
+
+            .stats-grid-print {
+                display: grid !important;
+                grid-template-columns: repeat(3, 1fr) !important;
+                gap: 1rem !important;
+                margin-bottom: 2rem !important;
+            }
+
+            .bulletin { 
+                border: 2px solid #1e1b4b; 
+                margin: 0; 
+                padding: 0.8cm;
+                height: 29.7cm; 
+                width: 21cm;   
+                box-sizing: border-box;
+                position: relative;
+                color: #000;
+                display: flex;
+                flex-direction: column;
+                page-break-after: always;
+                overflow: hidden;
+            }
+
+            #print-area > div:first-child .bulletin {
+                page-break-before: avoid !important;
+                break-before: avoid !important;
+            }
+
+            table { width: 100% !important; table-layout: auto !important; }
+            th, td { font-size: 10pt !important; }
+            
+            canvas {
+                max-width: 100% !important;
+                height: 350px !important;
+            }
+        }
+
+        .custom-shadow { box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1), 0 2px 4px -1px rgba(0, 0, 0, 0.06); }
+        .save-indicator { transition: opacity 0.5s ease; }
+        .bulletin-logo { max-height: 2.2cm; width: auto; object-fit: contain; }
+        
+        /* Conteneur de graphique fixe pour éviter le collapse */
+        .chart-wrapper {
+            position: relative;
+            height: 320px;
+            width: 100%;
+        }
+    </style>
+</head>
+<body class="bg-slate-50 min-h-screen text-slate-900 flex flex-col">
+
+    <div id="global-error" class="fixed top-4 right-4 bg-red-600 text-white p-4 rounded-xl shadow-2xl z-[100] hidden max-w-sm text-xs font-bold"></div>
+
+    <header id="app-header" class="bg-indigo-950 text-white p-3 no-print custom-shadow sticky top-0 z-50 backdrop-blur-md bg-opacity-95 border-b border-indigo-900/50 print:hidden">
+        <div class="container mx-auto flex flex-wrap justify-between items-center gap-4">
+            <div class="flex items-center gap-3">
+                <div>
+                    <h1 class="text-lg font-black tracking-tight uppercase leading-none">
+                        <span class="text-indigo-500">PERDIRFORMANCE</span> 
+                        DNB <span class="text-indigo-400">ANALYSEUR</span> 
+                        <span class="text-xs text-slate-400 align-top ml-1">V4</span>
+                    </h1>
+                    <p class="text-[8px] font-bold text-slate-400 uppercase tracking-widest mb-0.5">Pilotage EPLE</p>
+                    <div id="save-status" class="text-[8px] text-emerald-400 opacity-0 save-indicator font-bold uppercase tracking-widest leading-none">● Base de données connectée</div>
+                </div>
+            </div>
+            
+            <nav class="flex items-center gap-1 bg-indigo-900/50 p-1 rounded-2xl border border-indigo-800/50">
+                <button onclick="showSection('import')" data-section="import" class="nav-btn bg-indigo-600 text-white shadow-md flex items-center gap-2 px-4 py-2 rounded-xl transition-all duration-200 text-xs font-bold uppercase tracking-wide">
+                    <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 7v10c0 2.21 3.582 4 8 4s8-1.79 8-4V7M4 7c0 2.21 3.582 4 8 4s8-1.79 8-4M4 7c0-2.21 3.582-4 8-4s8 1.79 8 4m0 5c0 2.21-3.582 4-8 4s-8-1.79-8-4" /></svg>
+                    <span class="hidden sm:inline">Données</span>
+                </button>
+                <button onclick="showSection('config')" data-section="config" class="nav-btn text-indigo-200 hover:bg-indigo-800 hover:text-white flex items-center gap-2 px-4 py-2 rounded-xl transition-all duration-200 text-xs font-bold uppercase tracking-wide">
+                    <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z" /><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" /></svg>
+                    <span class="hidden sm:inline">Paramètres</span>
+                </button>
+                <button onclick="showSection('stats')" data-section="stats" class="nav-btn text-indigo-200 hover:bg-indigo-800 hover:text-white flex items-center gap-2 px-4 py-2 rounded-xl transition-all duration-200 text-xs font-bold uppercase tracking-wide">
+                    <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z" /></svg>
+                    <span class="hidden sm:inline">Analyses</span>
+                </button>
+                <button onclick="showSection('mailmerge')" data-section="mailmerge" class="nav-btn text-indigo-200 hover:bg-indigo-800 hover:text-white flex items-center gap-2 px-4 py-2 rounded-xl transition-all duration-200 text-xs font-bold uppercase tracking-wide">
+                    <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1.01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" /></svg>
+                    <span class="hidden sm:inline">Bulletins</span>
+                </button>
+            </nav>
+        </div>
+    </header>
+
+    <main class="container mx-auto py-8 px-4 print:hidden flex-grow" id="main-content">
+        <!-- Section Import -->
+        <section id="section-import" class="space-y-8 animate-in fade-in duration-500">
+            <div class="bg-white p-10 rounded-[2.5rem] shadow-sm border border-slate-200 max-w-6xl mx-auto">
+                <div class="text-center mb-10">
+                    <h2 class="text-3xl font-black text-indigo-950 uppercase tracking-tight mb-2">Centre de Gestion des Données</h2>
+                </div>
+                <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6 mb-10">
+                    <div class="bg-indigo-50/50 p-6 rounded-3xl border border-indigo-100 flex flex-col items-center text-center group hover:bg-indigo-50 transition-all cursor-pointer" onclick="document.getElementById('excelFile').click()">
+                        <div class="w-12 h-12 bg-indigo-600 text-white rounded-2xl flex items-center justify-center mb-4 shadow-lg shadow-indigo-200 group-hover:scale-110 transition-transform"><svg xmlns="http://www.w3.org/2000/svg" class="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12" /></svg></div>
+                        <h3 class="font-bold text-indigo-900 mb-1">1. Import Excel</h3>
+                        <p class="text-[10px] text-slate-500 mb-4 h-8">Charger les moyennes ProNote/Siècle (.xlsx)</p>
+                        <button class="w-full bg-indigo-600 text-white py-3 rounded-xl font-black text-[10px] uppercase tracking-widest hover:bg-indigo-700 transition-all text-center pointer-events-none">Parcourir...</button>
+                        <input type="file" id="excelFile" accept=".xlsx, .xls, .csv" class="hidden" onclick="this.value=null" />
+                    </div>
+                    <div class="bg-emerald-50/50 p-6 rounded-3xl border border-emerald-100 flex flex-col items-center text-center group hover:bg-emerald-50 transition-all">
+                        <div class="w-12 h-12 bg-emerald-600 text-white rounded-2xl flex items-center justify-center mb-4 shadow-lg shadow-emerald-200 group-hover:scale-110 transition-transform"><svg xmlns="http://www.w3.org/2000/svg" class="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7H5a2 2 0 00-2 2v9a2 2 0 002 2h14a2 2 0 002-2V9a2 2 0 00-2-2h-3m-1 4l-3 3m0 0l-3-3m3 3V4" /></svg></div>
+                        <h3 class="font-bold text-emerald-900 mb-1">2. Sauvegarder</h3>
+                        <p class="text-[10px] text-slate-500 mb-2 h-10">Télécharger une archive .json.</p>
+                        <input type="text" id="export-name" placeholder="Nom fichier..." class="w-full mb-2 px-3 py-1.5 text-xs border rounded-lg focus:ring-1 focus:ring-emerald-500 outline-none text-center bg-white">
+                        <button onclick="if(window.exportToJson) window.exportToJson()" class="w-full bg-emerald-600 text-white py-2 rounded-xl font-black text-[10px] uppercase tracking-widest hover:bg-emerald-700 transition-all">Télécharger</button>
+                    </div>
+                    <div class="bg-amber-50/50 p-6 rounded-3xl border border-amber-100 flex flex-col items-center text-center group hover:bg-amber-50 transition-all cursor-pointer" onclick="document.getElementById('jsonFile').click()">
+                        <div class="w-12 h-12 bg-amber-500 text-white rounded-2xl flex items-center justify-center mb-4 shadow-lg shadow-amber-200 group-hover:scale-110 transition-transform"><svg xmlns="http://www.w3.org/2000/svg" class="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" /></svg></div>
+                        <h3 class="font-bold text-amber-900 mb-1">3. Restaurer</h3>
+                        <p class="text-[10px] text-slate-500 mb-4 h-8">Recharger une sauvegarde précédente.</p>
+                        <button class="w-full bg-amber-500 text-white py-3 rounded-xl font-black text-[10px] uppercase tracking-widest hover:bg-amber-600 transition-all text-center pointer-events-none">Choisir</button>
+                        <input type="file" id="jsonFile" accept=".json" class="hidden" onchange="if(window.importFromJson) window.importFromJson(this)" />
+                    </div>
+                    <div class="bg-rose-50/50 p-6 rounded-3xl border border-rose-100 flex flex-col items-center text-center group hover:bg-rose-50 transition-all">
+                        <div class="w-12 h-12 bg-rose-600 text-white rounded-2xl flex items-center justify-center mb-4 shadow-lg shadow-rose-200 group-hover:scale-110 transition-transform"><svg xmlns="http://www.w3.org/2000/svg" class="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" /></svg></div>
+                        <h3 class="font-bold text-rose-900 mb-1">4. Réinitialiser</h3>
+                        <p class="text-[10px] text-slate-500 mb-4 h-8">Vider l'application pour une nouvelle session.</p>
+                        <button onclick="if(window.clearData) window.clearData()" class="w-full bg-rose-600 text-white py-3 rounded-xl font-black text-[10px] uppercase tracking-widest hover:bg-rose-700 transition-all">Remise à zéro</button>
+                    </div>
+                </div>
+                <div id="import-status" class="p-6 rounded-2xl hidden text-sm font-bold text-center border transition-all uppercase tracking-wide"></div>
+                <div class="mt-8 border-t border-slate-100 pt-6">
+                    <p class="text-[10px] text-slate-400 font-bold uppercase tracking-widest text-center">Effectif chargé : <span id="data-count" class="text-indigo-600">Aucun élève</span></p>
+                </div>
+            </div>
+        </section>
+
+        <!-- Section Config -->
+        <section id="section-config" class="hidden space-y-6 max-w-4xl mx-auto">
+             <div class="bg-white p-10 rounded-[2.5rem] shadow-sm border border-slate-200">
+                <h2 class="text-2xl font-black text-indigo-950 mb-8 uppercase tracking-tight">Paramètres de l'EPLE</h2>
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-10">
+                    <div class="space-y-6 text-left">
+                        <div>
+                            <label class="block text-[10px] font-black text-slate-400 uppercase tracking-widest mb-2">Établissement</label>
+                            <input type="text" id="cfg-etab-name" oninput="if(window.saveConfigDebounced) window.saveConfigDebounced()" class="w-full p-4 bg-slate-50 border border-slate-200 rounded-2xl outline-none focus:ring-2 focus:ring-indigo-500 font-bold">
+                        </div>
+                        <div>
+                            <label class="block text-[10px] font-black text-slate-400 uppercase tracking-widest mb-2">Examen</label>
+                            <input type="text" id="cfg-exam-title" oninput="if(window.saveConfigDebounced) window.saveConfigDebounced()" class="w-full p-4 bg-slate-50 border border-slate-200 rounded-2xl outline-none focus:ring-2 focus:ring-indigo-500 font-bold">
+                        </div>
+                        <div>
+                            <label class="block text-[10px] font-black text-slate-400 uppercase tracking-widest mb-2">Session</label>
+                            <input type="text" id="cfg-exam-date" oninput="if(window.saveConfigDebounced) window.saveConfigDebounced()" class="w-full p-4 bg-slate-50 border border-slate-200 rounded-2xl outline-none focus:ring-2 focus:ring-indigo-500 font-bold">
+                        </div>
+                    </div>
+                    <div class="space-y-4">
+                        <label class="block text-[10px] font-black text-slate-400 uppercase tracking-widest mb-2 text-left">Logo Officiel</label>
+                        <div id="cfg-logo-preview" class="mx-auto w-40 h-40 bg-slate-50 border-2 border-dashed border-slate-200 rounded-3xl flex items-center justify-center overflow-hidden mb-4 shadow-inner">
+                            <span class="text-[10px] text-slate-300 font-black uppercase">Vide</span>
+                        </div>
+                        <label class="inline-block w-full bg-white border border-slate-200 text-slate-900 px-8 py-3 rounded-2xl cursor-pointer text-xs font-black hover:bg-slate-50 transition-all text-center uppercase">
+                            Charger Image
+                            <input type="file" id="cfg-logo-file" accept="image/*" class="hidden">
+                        </label>
+                    </div>
+                </div>
+            </div>
+        </section>
+        
+        <section id="section-stats" class="hidden space-y-8 animate-in fade-in duration-500">
+            <div class="flex justify-between items-center mb-4 no-print px-4">
+                <h2 class="text-2xl font-black text-indigo-950 tracking-tighter uppercase">Analyse Statistique</h2>
+                <button onclick="if(window.printStats) window.printStats()" class="bg-indigo-900 text-white px-8 py-3.5 rounded-2xl hover:bg-indigo-950 transition shadow-xl font-black text-xs uppercase tracking-widest">Imprimer le Bilan</button>
+            </div>
+            
+            <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 px-4 stats-grid-print">
+                <div class="bg-white p-6 rounded-[2rem] shadow-sm border border-slate-100 stats-card">
+                    <h3 class="text-slate-400 text-[10px] font-black uppercase tracking-widest mb-3">Réussite Globale</h3>
+                    <div class="text-4xl font-black text-indigo-900 tracking-tighter" id="stat-reussite-globale">-- %</div>
+                </div>
+                <div class="bg-white p-6 rounded-[2rem] shadow-sm border border-slate-100 stats-card">
+                    <h3 class="text-slate-400 text-[10px] font-black uppercase tracking-widest mb-3">Moyenne Annuelle</h3>
+                    <div class="text-4xl font-black text-slate-800 tracking-tighter" id="stat-moyenne-annuelle">-- / 20</div>
+                </div>
+                <div class="bg-white p-6 rounded-[2rem] shadow-sm border border-slate-100 stats-card">
+                    <h3 class="text-slate-400 text-[10px] font-black uppercase tracking-widest mb-3">Moyenne Épreuves</h3>
+                    <div class="text-4xl font-black text-slate-800 tracking-tighter" id="stat-moyenne-epreuves">-- / 20</div>
+                </div>
+            </div>
+
+            <div class="bg-white p-10 rounded-[2.5rem] shadow-sm border border-slate-100 table-container mx-4">
+                <h2 class="font-black text-xl mb-8 text-indigo-950 flex items-center gap-4 uppercase tracking-tight"><span class="w-1.5 h-8 bg-indigo-600 rounded-full"></span>Indicateurs de Réussite par Division</h2>
+                <div class="overflow-x-auto">
+                    <table class="w-full text-left border-collapse text-sm">
+                        <thead>
+                            <tr class="bg-slate-50 text-slate-500 border-b border-slate-100">
+                                <th class="p-5 font-black uppercase tracking-widest text-[10px]">Division / Classe</th>
+                                <th class="p-5 font-black text-center uppercase tracking-widest text-[10px]">Effectif</th>
+                                <th class="p-5 font-black text-center uppercase tracking-widest text-[10px]">Admis</th>
+                                <th class="p-5 font-black text-center uppercase tracking-widest text-[10px]">% Réussite</th>
+                            </tr>
+                        </thead>
+                        <tbody class="text-slate-900 font-bold" id="table-division-reussite-body"></tbody>
+                    </table>
+                </div>
+            </div>
+
+            <div class="bg-white p-10 rounded-[2.5rem] shadow-sm border border-slate-100 table-container mx-4">
+                <h2 class="font-black text-xl mb-8 text-indigo-950 flex items-center gap-4 uppercase tracking-tight"><span class="w-1.5 h-8 bg-indigo-500 rounded-full"></span>Performance détaillée par Discipline</h2>
+                <div class="overflow-x-auto">
+                    <table class="w-full text-left border-collapse text-sm">
+                        <thead>
+                            <tr class="bg-indigo-50/50 text-indigo-900 border-b border-indigo-100">
+                                <th class="p-5 font-black uppercase tracking-widest text-[10px]">Domaine / Épreuve</th>
+                                <th class="p-5 font-black text-center uppercase tracking-widest text-[10px]">Moyenne</th>
+                                <th class="p-5 font-black text-center text-pink-600 uppercase tracking-widest text-[10px]">Filles</th>
+                                <th class="p-5 font-black text-center text-blue-600 uppercase tracking-widest text-[10px]">Garçons</th>
+                                <th class="p-5 font-black text-center uppercase tracking-widest text-[10px]">Écart G-F</th>
+                            </tr>
+                        </thead>
+                        <tbody class="text-slate-900 font-bold" id="table-performance-body"></tbody>
+                    </table>
+                </div>
+            </div>
+
+            <div class="grid grid-cols-1 lg:grid-cols-2 gap-8 px-4 pb-12 chart-grid-print">
+                <div class="bg-white p-8 rounded-[2.5rem] shadow-sm border border-slate-100 chart-container">
+                    <h3 class="text-slate-400 text-[10px] font-black uppercase tracking-widest mb-6 text-center">Profil des Moyennes (Genre)</h3>
+                    <div class="chart-wrapper"><canvas id="chartMatieres"></canvas></div>
+                </div>
+                <div class="bg-white p-8 rounded-[2.5rem] shadow-sm border border-slate-100 chart-container">
+                    <h3 class="text-slate-400 text-[10px] font-black uppercase tracking-widest mb-6 text-center">Structure des Mentions</h3>
+                    <div class="chart-wrapper flex justify-center"><canvas id="chartMentions"></canvas></div>
+                </div>
+            </div>
+
+            <div class="bg-white p-8 rounded-[2.5rem] shadow-sm border border-slate-100 chart-container mx-4 mb-10">
+                <h3 class="text-slate-400 text-[10px] font-black uppercase tracking-widest mb-6 text-center">Distribution des notes (Niveau de Maîtrise)</h3>
+                <div class="h-96 w-full"><canvas id="chartDistribution"></canvas></div>
+            </div>
+
+            <div class="bg-white p-10 rounded-[2.5rem] shadow-sm border border-slate-100 table-container mx-4 mb-20">
+                <h2 class="font-black text-xl mb-8 text-indigo-950 flex items-center gap-4 uppercase tracking-tight"><span class="w-1.5 h-8 bg-indigo-400 rounded-full"></span>Détail des tranches de notes</h2>
+                <div class="overflow-x-auto">
+                    <table class="w-full text-left border-collapse text-sm">
+                        <thead>
+                            <tr class="bg-slate-50 text-slate-500 border-b border-slate-100">
+                                <th class="p-5 font-black uppercase tracking-widest text-[10px]">Tranche</th>
+                                <th class="p-5 font-bold text-center text-indigo-900">Français</th>
+                                <th class="p-5 font-bold text-center text-indigo-900">Maths</th>
+                                <th class="p-5 font-bold text-center text-indigo-900">Hist-Géo</th>
+                                <th class="p-5 font-bold text-center text-indigo-900">Sciences</th>
+                                <th class="p-5 font-bold text-center text-indigo-900">EMC</th>
+                                <th class="p-5 font-bold text-center text-indigo-900">Oral</th>
+                            </tr>
+                        </thead>
+                        <tbody class="text-slate-900 font-medium" id="table-distribution-details-body"></tbody>
+                    </table>
+                </div>
+            </div>
+        </section>
+
+        <section id="section-mailmerge" class="hidden space-y-6 pb-20">
+             <div class="flex flex-col md:flex-row justify-between items-center gap-8 bg-white p-10 rounded-[2.5rem] shadow-sm border border-slate-200 no-print">
+                <div>
+                    <h2 class="text-3xl font-black text-indigo-950 tracking-tight uppercase mb-1">Bulletins Individuels</h2>
+                    <p class="text-slate-400 font-semibold italic">Relevés individuels. Un élève par page.</p>
+                </div>
+                <button onclick="if(window.prepareAndPrint) window.prepareAndPrint()" class="bg-indigo-600 text-white px-12 py-5 rounded-[1.5rem] hover:bg-indigo-700 transition-all font-black shadow-xl uppercase tracking-widest text-sm flex items-center gap-4">Lancer l'impression</button>
+            </div>
+            <div id="bulletins-preview" class="grid grid-cols-1 gap-12 no-print"></div>
+        </section>
+    </main>
+
+    <footer id="app-footer" class="no-print border-t border-slate-200 bg-white py-6 text-center text-slate-400 text-[10px] font-black uppercase tracking-[0.3em] print:hidden">
+        Application RGPD proposée par Yannis CHRISTON
+    </footer>
+
+    <div id="print-area" class="hidden print:block"></div>
+
+    <script>
+        window.showSection = (id) => {
+            document.querySelectorAll('main > section').forEach(s => s.classList.add('hidden'));
+            const target = document.getElementById(`section-${id}`);
+            if(target) target.classList.remove('hidden');
+            
+            document.querySelectorAll('.nav-btn').forEach(btn => {
+                if(btn.dataset.section === id) {
+                    btn.classList.add('bg-indigo-600', 'text-white', 'shadow-md');
+                    btn.classList.remove('text-indigo-200', 'hover:bg-indigo-800', 'hover:text-white', 'text-indigo-300');
+                } else {
+                    btn.classList.remove('bg-indigo-600', 'text-white', 'shadow-md');
+                    btn.classList.add('text-indigo-200', 'hover:bg-indigo-800', 'hover:text-white');
+                }
+            });
+            window.scrollTo(0, 0);
+        };
+
+        window.onerror = function(msg, url, line) {
+            const errBox = document.getElementById('global-error');
+            if(errBox) {
+                if (msg.includes('__firebase_config')) return;
+                errBox.textContent = "Erreur détectée : " + msg;
+                errBox.classList.remove('hidden');
+                setTimeout(() => errBox.classList.add('hidden'), 5000);
+            }
+        };
+    </script>
+
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+        import { getAuth, onAuthStateChanged, signInAnonymously, signInWithCustomToken } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+        import { getFirestore, doc, getDoc, setDoc, deleteDoc } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+        if(typeof Chart !== 'undefined' && typeof ChartDataLabels !== 'undefined') {
+            Chart.register(ChartDataLabels);
+        }
+
+        let studentData = [];
+        let mappedColumnsCache = {};
+        let charts = {};
+        let userId = null;
+        let appConfig = { etabName: "NOM DE L'ÉTABLISSEMENT", examTitle: "DNB Blanc n°1", examDate: "Session 2026", logoBase64: null };
+        let saveTimeout = null;
+        
+        let app, auth, db, appId;
+
+        try {
+            if (typeof __firebase_config !== 'undefined') {
+                const firebaseConfig = JSON.parse(__firebase_config);
+                appId = typeof __app_id !== 'undefined' ? __app_id : 'default-app-id';
+                app = initializeApp(firebaseConfig);
+                auth = getAuth(app);
+                db = getFirestore(app);
+                
+                const initAuth = async () => {
+                    if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
+                        await signInWithCustomToken(auth, __initial_auth_token);
+                    } else { 
+                        await signInAnonymously(auth); 
+                    }
+                };
+                
+                onAuthStateChanged(auth, async (user) => {
+                    if (user) { userId = user.uid; await loadSavedData(); }
+                });
+
+                initAuth();
+            } else {
+                const indicator = document.getElementById('save-status');
+                if(indicator) {
+                    indicator.textContent = "● Mode Local (Pas de Cloud)";
+                    indicator.classList.remove('text-emerald-400');
+                    indicator.classList.add('text-slate-400');
+                    indicator.style.opacity = "1";
+                }
+            }
+        } catch (e) {
+            console.error("Erreur init Firebase:", e);
+        }
+
+        const columnMapping = {
+            'MOY_G': ['MOYENNES DU CONTRÔLE CONTINU', 'MOYENNE DU CONTRÔLE CONTINU', 'MOYENNE ANNUELLE', 'MOY G', 'MOYENNE GENERALE', 'ANNEE', 'MOYENNE GLOBALE', 'MOY. AN', 'MOY AN', 'MOYENNE DU CC'],
+            'MATHS': ['MATHS', 'MATHEMATIQUES', 'MATH'],
+            'FRANCAIS': ['FRANÇAIS', 'FRANCAIS', 'FR'],
+            'SCIENCES': ['SCIENCES', 'SC'],
+            'HG': ['HG', 'HISTOIRE-GÉOGRAPHIE', 'HISTOIRE'],
+            'EMC': ['EMC'],
+            'ORAL': ['ORAL', 'SOUTENANCE'],
+            'MOY_N': ['MOYENNE DES NOTES PONCTUELLES', 'MOYENNE DES ÉPREUVES', 'MOY N', 'PONCTUELLES', 'MOYENNE EXAMEN', 'MOY. EP', 'MOY EP', 'MOYENNE DES PONCTUELLES'],
+            'TOTAL': ['TOTAL', 'POINTS'],
+            'RESULTAT': ['RESULTAT', 'RÉSULTAT', 'ADMIS'],
+            'MENTION': ['MENTION'],
+            'GENRE': ['GENRE', 'SEXE', 'G'],
+            'CLASSE': ['CLASSE', 'DIV', 'DIVISION'],
+            'NOM': ['NOM'],
+            'PRENOM': ['PRÉNOM', 'PRENOM']
+        };
+
+        function normalizeStr(str) {
+            if (!str) return '';
+            return str.toString().trim().toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/\s+/g, ' ');
+        }
+
+        async function loadSavedData() {
+            if (!userId || !db) return; 
+            try {
+                const configRef = doc(db, 'artifacts', appId, 'users', userId, 'settings', 'main');
+                const configSnap = await getDoc(configRef);
+                if (configSnap.exists()) {
+                    appConfig = configSnap.data();
+                    const nameEl = document.getElementById('cfg-etab-name');
+                    if(nameEl) nameEl.value = appConfig.etabName || "";
+                    const titleEl = document.getElementById('cfg-exam-title');
+                    if(titleEl) titleEl.value = appConfig.examTitle || "";
+                    const dateEl = document.getElementById('cfg-exam-date');
+                    if(dateEl) dateEl.value = appConfig.examDate || "";
+                    if (appConfig.logoBase64) {
+                        const prev = document.getElementById('cfg-logo-preview');
+                        if(prev) prev.innerHTML = `<img src="${appConfig.logoBase64}" class="max-h-full max-w-full object-contain">`;
+                    }
+                }
+                const dataRef = doc(db, 'artifacts', appId, 'users', userId, 'data', 'students');
+                const dataSnap = await getDoc(dataRef);
+                if (dataSnap.exists()) {
+                    studentData = JSON.parse(dataSnap.data().json);
+                    cacheColumns();
+                    updateUIAfterLoad();
+                }
+            } catch(e) { console.error("Load error", e); }
+        }
+
+        function updateUIAfterLoad() {
+            const countEl = document.getElementById('data-count');
+            if(countEl) countEl.textContent = studentData.length > 0 ? `${studentData.length} élèves` : "Aucun élève";
+            if (studentData.length > 0) {
+                calculateStats(); generateBulletins();
+            }
+        }
+
+        function cacheColumns() {
+            if (studentData.length === 0) return;
+            const headers = Object.keys(studentData[0]);
+            mappedColumnsCache = {};
+            
+            for (const [key, possibleNames] of Object.entries(columnMapping)) {
+                const normalizedPossible = possibleNames.map(normalizeStr);
+                const foundHeader = headers.find(h => normalizedPossible.includes(normalizeStr(h)));
+                if (foundHeader) mappedColumnsCache[key] = foundHeader;
+            }
+        }
+
+        function getMappedValue(student, mappingKey) {
+            const actualKey = mappedColumnsCache[mappingKey];
+            if (actualKey) return student[actualKey];
+            return '-';
+        }
+
+        window.exportToJson = () => {
+            const fileName = document.getElementById('export-name').value || 'sauvegarde_dnb_v4';
+            const dataToExport = { version: '4.0', date: new Date().toISOString(), config: appConfig, data: studentData };
+            const dataStr = "data:text/json;charset=utf-8," + encodeURIComponent(JSON.stringify(dataToExport, null, 2));
+            const downloadAnchorNode = document.createElement('a');
+            downloadAnchorNode.setAttribute("href", dataStr);
+            downloadAnchorNode.setAttribute("download", fileName + ".json");
+            document.body.appendChild(downloadAnchorNode);
+            downloadAnchorNode.click();
+            downloadAnchorNode.remove();
+        };
+
+        window.importFromJson = (input) => {
+            const file = input.files[0];
+            if (!file) return;
+            const reader = new FileReader();
+            reader.onload = function(e) {
+                try {
+                    const json = JSON.parse(e.target.result);
+                    if (json.config && json.data) {
+                        appConfig = json.config; studentData = json.data;
+                        document.getElementById('cfg-etab-name').value = appConfig.etabName;
+                        document.getElementById('cfg-exam-title').value = appConfig.examTitle;
+                        document.getElementById('cfg-exam-date').value = appConfig.examDate;
+                        if (appConfig.logoBase64) document.getElementById('cfg-logo-preview').innerHTML = `<img src="${appConfig.logoBase64}" class="max-h-full max-w-full object-contain">`;
+                        cacheColumns(); updateUIAfterLoad(); saveDataToCloud();
+                        alert("Données restaurées !");
+                        setTimeout(() => window.showSection('stats'), 800);
+                    }
+                } catch (err) { alert("Fichier JSON invalide."); }
+            };
+            reader.readAsText(file);
+        };
+
+        window.saveDataToCloud = async () => {
+            if (!userId || !db) return;
+            const indicator = document.getElementById('save-status');
+            if(indicator) { indicator.style.opacity = "1"; indicator.classList.add('text-emerald-400'); } 
+            try {
+                await setDoc(doc(db, 'artifacts', appId, 'users', userId, 'settings', 'main'), appConfig);
+                if (studentData.length > 0) await setDoc(doc(db, 'artifacts', appId, 'users', userId, 'data', 'students'), { json: JSON.stringify(studentData) });
+            } catch (e) { console.error(e); } finally { if(indicator) setTimeout(() => indicator.style.opacity = "0", 2000); }
+        };
+
+        window.saveConfigDebounced = () => {
+            appConfig.etabName = document.getElementById('cfg-etab-name').value;
+            appConfig.examTitle = document.getElementById('cfg-exam-title').value;
+            appConfig.examDate = document.getElementById('cfg-exam-date').value;
+            if (saveTimeout) clearTimeout(saveTimeout);
+            saveTimeout = setTimeout(() => { saveDataToCloud(); if (studentData.length > 0) generateBulletins(); }, 1000);
+        };
+
+        window.clearData = async () => {
+            if (!confirm("Effacer toutes les données ?")) return;
+            studentData = [];
+            if (userId && db) { 
+                try {
+                    await deleteDoc(doc(db, 'artifacts', appId, 'users', userId, 'data', 'students'));
+                    await deleteDoc(doc(db, 'artifacts', appId, 'users', userId, 'settings', 'main'));
+                } catch(e) { console.warn("Erreur suppression cloud", e); }
+            }
+            location.reload();
+        };
+
+        window.printStats = () => {
+            let metaDiv = document.getElementById('print-stats-meta');
+            if (!metaDiv) {
+                const container = document.getElementById('section-stats');
+                metaDiv = document.createElement('div');
+                metaDiv.id = 'print-stats-meta';
+                metaDiv.className = 'hidden print:block text-center mb-10 border-b border-slate-200 pb-6 break-inside-avoid';
+                container.prepend(metaDiv);
+            }
+            metaDiv.innerHTML = `<div class="flex items-center justify-center gap-6 mb-4">${appConfig.logoBase64 ? `<img src="${appConfig.logoBase64}" class="h-16 w-auto object-contain">` : ''}<div><h1 class="text-2xl font-black uppercase text-indigo-950 leading-none">${appConfig.etabName}</h1><p class="text-sm font-bold text-slate-500 uppercase tracking-widest mt-1">${appConfig.examTitle}</p></div></div><div class="flex justify-between items-end text-[10px] font-bold text-slate-400 uppercase tracking-widest"><span>Session: ${appConfig.examDate}</span><span>Édité le ${new Date().toLocaleDateString('fr-FR')}</span></div>`;
+            const main = document.getElementById('main-content');
+            const section = document.getElementById('section-stats');
+            
+            main.classList.remove('print:hidden');
+            main.classList.add('force-print');
+            section.classList.add('print-view');
+            
+            Object.values(charts).forEach(c => { c.resize(); c.update('none'); });
+            
+            setTimeout(() => { 
+                window.print(); 
+                setTimeout(() => { 
+                    main.classList.add('print:hidden'); 
+                    main.classList.remove('force-print'); 
+                    section.classList.remove('print-view'); 
+                    Object.values(charts).forEach(c => c.resize()); 
+                }, 500); 
+            }, 800);
+        };
+
+        function fmt(val) {
+            if (val === undefined || val === null || val === '-') return '-';
+            const s = String(val).toUpperCase();
+            if (s.includes('ABS')) return 'ABS';
+            const num = parseFloat(s.replace(',', '.'));
+            return isNaN(num) ? val : Number(Math.round(num + "e+2") + "e-2");
+        }
+
+        function parseGrade(val) {
+            if (val === undefined || val === null) return 0;
+            const s = String(val).trim().toUpperCase();
+            if (s === 'ABS' || s === 'ABSENT' || s === '-') return 0;
+            const num = parseFloat(s.replace(',', '.'));
+            return isNaN(num) ? 0 : num;
+        }
+
+        document.getElementById('excelFile').addEventListener('change', function(e) {
+            const file = e.target.files[0];
+            if (!file) return;
+            const status = document.getElementById('import-status');
+            status.textContent = "ANALYSE DU FICHIER...";
+            status.className = "mt-8 p-6 rounded-2xl bg-indigo-900 text-white block animate-pulse text-center tracking-widest font-black";
+            status.classList.remove('hidden');
+            
+            const reader = new FileReader();
+            reader.onload = function(evt) {
+                setTimeout(() => {
+                    try {
+                        const data = new Uint8Array(evt.target.result);
+                        const workbook = XLSX.read(data, { type: 'array' });
+                        const worksheet = workbook.Sheets[workbook.SheetNames[0]];
+                        const rawMatrix = XLSX.utils.sheet_to_json(worksheet, { header: 1, defval: "" });
+                        
+                        let headerRowIndex = -1;
+                        let maxMatches = 0;
+                        const keyWords = ["nom", "prenom", "classe", "math", "francais", "moyenne", "total", "mention"];
+                        
+                        for(let i = 0; i < Math.min(rawMatrix.length, 25); i++) {
+                            const row = rawMatrix[i].map(c => normalizeStr(c));
+                            let matches = row.filter(cell => keyWords.some(kw => cell.includes(kw))).length;
+                            if (matches > maxMatches) {
+                                maxMatches = matches;
+                                headerRowIndex = i;
+                            }
+                        }
+                        
+                        if (headerRowIndex === -1) headerRowIndex = 0;
+
+                        const importedData = XLSX.utils.sheet_to_json(worksheet, { range: headerRowIndex, defval: "" });
+                        const cleanData = importedData.map(row => {
+                            const newRow = {};
+                            for (let key in row) { newRow[key.trim()] = row[key]; }
+                            return newRow;
+                        });
+
+                        studentData = cleanData.filter(row => Object.keys(row).length > 3);
+                        if (studentData.length === 0) throw new Error("Aucune donnée.");
+
+                        cacheColumns();
+                        status.textContent = `IMPORT RÉUSSI : ${studentData.length} ÉLÈVES`;
+                        status.className = "mt-8 p-6 rounded-2xl bg-emerald-100 text-emerald-800 block text-center font-black border-2 border-emerald-200";
+                        updateUIAfterLoad(); saveDataToCloud();
+                        setTimeout(() => window.showSection('stats'), 1500);
+                    } catch (err) { 
+                        status.textContent = "ÉCHEC IMPORT : VÉRIFIEZ LE FORMAT DU FICHIER"; 
+                        status.className = "mt-8 p-6 rounded-2xl bg-red-100 text-red-800 block text-center font-black border-2 border-red-200"; 
+                    }
+                }, 100);
+            };
+            reader.readAsArrayBuffer(file);
+        });
+
+        document.getElementById('cfg-logo-file').addEventListener('change', function(e) {
+            const file = e.target.files[0];
+            if (!file) return;
+            const reader = new FileReader();
+            reader.onload = function(evt) {
+                appConfig.logoBase64 = evt.target.result;
+                document.getElementById('cfg-logo-preview').innerHTML = `<img src="${appConfig.logoBase64}" class="max-h-full max-w-full object-contain">`;
+                saveDataToCloud(); if (studentData.length > 0) generateBulletins();
+            };
+            reader.readAsDataURL(file);
+        });
+
+        function calculateStats() {
+            if (studentData.length === 0) return;
+            const passes = studentData.filter(s => { 
+                const res = normalizeStr(getMappedValue(s, 'RESULTAT')); 
+                return res.includes('admis') || res.includes('succes') || res.includes('oui'); 
+            });
+
+            document.getElementById('stat-reussite-globale').textContent = `${fmt((passes.length / studentData.length) * 100)} %`;
+            const sumMoyAnn = studentData.reduce((acc, s) => acc + parseGrade(getMappedValue(s, 'MOY_G')), 0);
+            document.getElementById('stat-moyenne-annuelle').textContent = `${fmt(sumMoyAnn / studentData.length)} / 20`;
+            const sumMoyEpr = studentData.reduce((acc, s) => acc + parseGrade(getMappedValue(s, 'MOY_N')), 0);
+            document.getElementById('stat-moyenne-epreuves').textContent = `${fmt(sumMoyEpr / studentData.length)} / 20`;
+
+            updateDivisionSuccessTable();
+            updatePerformanceTable(); 
+            updateCharts(); 
+            updateDistributionTableDetails();
+        }
+
+        function updateDivisionSuccessTable() {
+            const divisions = {};
+            studentData.forEach(s => {
+                const div = getMappedValue(s, 'CLASSE') || 'NON CLASSÉ';
+                if (!divisions[div]) divisions[div] = { total: 0, admis: 0 };
+                divisions[div].total++;
+                const res = normalizeStr(getMappedValue(s, 'RESULTAT'));
+                if (res.includes('admis') || res.includes('succes') || res.includes('oui')) divisions[div].admis++;
+            });
+
+            const tbody = document.getElementById('table-division-reussite-body');
+            tbody.innerHTML = '';
+            Object.keys(divisions).sort().forEach(divName => {
+                const d = divisions[divName];
+                const pct = (d.admis / d.total) * 100;
+                let badgeColor = pct >= 90 ? "bg-emerald-100 text-emerald-800 border-emerald-200" : (pct >= 75 ? "bg-indigo-100 text-indigo-800 border-indigo-200" : "bg-rose-100 text-rose-800 border-rose-200");
+                tbody.innerHTML += `<tr class="border-b border-slate-100 hover:bg-slate-50 transition-colors"><td class="p-5 font-black text-indigo-900 uppercase tracking-tight">${divName}</td><td class="p-5 text-center font-bold text-slate-600">${d.total}</td><td class="p-5 text-center font-bold text-slate-600">${d.admis}</td><td class="p-5 text-center"><span class="px-4 py-1.5 rounded-full text-xs font-black border ${badgeColor}">${fmt(pct)} %</span></td></tr>`;
+            });
+        }
+
+        function updatePerformanceTable() {
+            const disciplines = [
+                { id: 'MOY_G', label: 'Année : Moyenne Globale' }, { id: 'FRANCAIS', label: 'Examen : Français' }, { id: 'MATHS', label: 'Examen : Mathématiques' }, { id: 'HG', label: 'Examen : Histoire-Géo' }, { id: 'EMC', label: 'Examen : EMC' }, { id: 'SCIENCES', label: 'Examen : Sciences' }, { id: 'ORAL', label: 'Examen : Épreuve Orale' }, { id: 'MOY_N', label: 'Moyenne des Épreuves' }
+            ];
+            const girls = studentData.filter(s => ['f', 'fille', 'feminin'].includes(normalizeStr(getMappedValue(s, 'GENRE'))));
+            const boys = studentData.filter(s => ['g', 'm', 'garcon', 'masculin'].includes(normalizeStr(getMappedValue(s, 'GENRE'))));
+            const tbody = document.getElementById('table-performance-body');
+            tbody.innerHTML = '';
+            disciplines.forEach(sub => {
+                const avgGlobal = studentData.reduce((acc, s) => acc + parseGrade(getMappedValue(s, sub.id)), 0) / studentData.length;
+                const avgGirls = girls.length ? (girls.reduce((acc, s) => acc + parseGrade(getMappedValue(s, sub.id)), 0) / girls.length) : 0;
+                const avgBoys = boys.length ? (boys.reduce((acc, s) => acc + parseGrade(getMappedValue(s, sub.id)), 0) / boys.length) : 0;
+                const diff = (avgBoys - avgGirls);
+                tbody.innerHTML += `<tr class="border-b border-indigo-50 hover:bg-indigo-50/30 transition-colors"><td class="p-5 font-black text-slate-700 tracking-tight">${sub.label}</td><td class="p-5 text-center font-black text-indigo-900">${fmt(avgGlobal)}</td><td class="p-5 text-center text-pink-600 font-black">${fmt(avgGirls)}</td><td class="p-5 text-center text-blue-600 font-black">${fmt(avgBoys)}</td><td class="p-5 text-center font-black ${diff > 0 ? 'text-blue-500' : 'text-pink-500'}">${diff > 0 ? '+' + fmt(diff) : fmt(diff)}</td></tr>`;
+            });
+        }
+
+        function updateDistributionTableDetails() {
+            const buckets = [{ label: "Moins de 8", min: 0, max: 8, color: "text-rose-600 bg-rose-50" }, { label: "8 à 10", min: 8, max: 10, color: "text-orange-600 bg-orange-50" }, { label: "10 à 12", min: 10, max: 12, color: "text-yellow-600 bg-yellow-50" }, { label: "12 à 15", min: 12, max: 15, color: "text-emerald-600 bg-emerald-50" }, { label: "15 et plus", min: 15, max: 21, color: "text-indigo-600 bg-indigo-50" }];
+            const subjects = ['FRANCAIS', 'MATHS', 'HG', 'EMC', 'SCIENCES', 'ORAL'];
+            const tbody = document.getElementById('table-distribution-details-body');
+            tbody.innerHTML = '';
+            buckets.forEach(bucket => {
+                let rowHtml = `<tr class="border-b border-slate-100 hover:bg-slate-50 transition-colors"><td class="p-5 font-black text-xs uppercase tracking-widest ${bucket.color} rounded-l-xl">${bucket.label}</td>`;
+                subjects.forEach(sub => {
+                    const count = studentData.filter(s => { const val = parseGrade(getMappedValue(s, sub)); return val >= bucket.min && val < bucket.max; }).length;
+                    rowHtml += `<td class="p-5 text-center font-bold ${count > 0 ? "text-slate-800" : "text-slate-300"}">${count} <span class="text-[9px] text-slate-400 font-normal ml-1">(${Math.round(count*100/studentData.length)}%)</span></td>`;
+                });
+                tbody.innerHTML += rowHtml + `</tr>`;
+            });
+        }
+
+        function updateCharts() {
+            if(charts.mentions) charts.mentions.destroy(); 
+            if(charts.matieres) charts.matieres.destroy(); 
+            if(charts.distribution) charts.distribution.destroy();
+            
+            const canvasMentions = document.getElementById('chartMentions');
+            const canvasMatieres = document.getElementById('chartMatieres');
+            const canvasDistribution = document.getElementById('chartDistribution');
+
+            if (canvasMentions) {
+                const mentions = {}; studentData.forEach(s => { const m = getMappedValue(s, 'MENTION') || 'SANS MENTION'; mentions[m] = (mentions[m] || 0) + 1; });
+                const totalMentions = Object.values(mentions).reduce((a, b) => a + b, 0);
+                charts.mentions = new Chart(canvasMentions, { type: 'pie', data: { labels: Object.keys(mentions), datasets: [{ data: Object.values(mentions), backgroundColor: ['#6366f1', '#f59e0b', '#10b981', '#f43f5e', '#ec4899'], borderWidth: 1, borderColor: '#ffffff' }] }, options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { position: 'bottom', labels: { font: { weight: 'bold' } } }, datalabels: { display: true, color: '#fff', font: { weight: 'bold', size: 10 }, formatter: (v) => (v * 100 / totalMentions).toFixed(0) + "%" } } } });
+            }
+
+            if (canvasMatieres) {
+                const subjects = ['MOY_G', 'FRANCAIS', 'MATHS', 'HG', 'EMC', 'SCIENCES', 'ORAL', 'MOY_N'];
+                const labels = ['Année', 'Fra', 'Mat', 'H-G', 'EMC', 'Sci', 'Ora', 'Moy-E'];
+                const girls = studentData.filter(s => ['f', 'fille', 'feminin'].includes(normalizeStr(getMappedValue(s, 'GENRE'))));
+                const boys = studentData.filter(s => ['g', 'm', 'garcon', 'masculin'].includes(normalizeStr(getMappedValue(s, 'GENRE'))));
+                
+                charts.matieres = new Chart(canvasMatieres, { 
+                    type: 'bar', 
+                    data: { 
+                        labels: labels, 
+                        datasets: [ 
+                            { label: 'Filles', data: subjects.map(sub => girls.length ? (girls.reduce((acc, s) => acc + parseGrade(getMappedValue(s, sub)), 0) / girls.length) : 0), backgroundColor: '#db2777', borderRadius: 4 }, 
+                            { label: 'Garçons', data: subjects.map(sub => boys.length ? (boys.reduce((acc, s) => acc + parseGrade(getMappedValue(s, sub)), 0) / boys.length) : 0), backgroundColor: '#312e81', borderRadius: 4 } 
+                        ] 
+                    }, 
+                    options: { 
+                        responsive: true, 
+                        maintainAspectRatio: false, 
+                        scales: { y: { beginAtZero: true, max: 20 } }, 
+                        plugins: { datalabels: { anchor: 'end', align: 'end', font: { weight: 'bold', size: 9 }, formatter: (v) => fmt(v) } } 
+                    } 
+                });
+            }
+
+            if (canvasDistribution) {
+                const buckets = [{id:'l8',label:'< 8',color:'#ef4444'},{id:'8_10',label:'8-10',color:'#f97316'},{id:'10_12',label:'10-12',color:'#eab308'},{id:'12_15',label:'12-15',color:'#10b981'},{id:'g15',label:'> 15',color:'#065f46'}];
+                const subjList = [{id:'MOY_G',label:'Année'},{id:'FRANCAIS',label:'Fra'},{id:'MATHS',label:'Mat'},{id:'HG',label:'H-G'},{id:'EMC',label:'EMC'},{id:'SCIENCES',label:'Sci'},{id:'ORAL',label:'Ora'},{id:'MOY_N',label:'M-Pon'}];
+                const datasets = buckets.map(b => ({ label: b.label, data: [], backgroundColor: b.color, borderRadius: 4 }));
+                subjList.forEach(sub => {
+                    let counts = { l8: 0, '8_10': 0, '10_12': 0, '12_15': 0, g15: 0 };
+                    studentData.forEach(s => { const grade = parseGrade(getMappedValue(s, sub.id)); if (grade < 8) counts.l8++; else if (grade < 10) counts['8_10']++; else if (grade < 12) counts['10_12']++; else if (grade < 15) counts['12_15']++; else counts.g15++; });
+                    datasets[0].data.push(counts.l8); datasets[1].data.push(counts['8_10']); datasets[2].data.push(counts['10_12']); datasets[3].data.push(counts['12_15']); datasets[4].data.push(counts.g15);
+                });
+                charts.distribution = new Chart(canvasDistribution, { type: 'bar', data: { labels: subjList.map(s => s.label), datasets: datasets }, options: { responsive: true, maintainAspectRatio: false, scales: { x: { stacked: true }, y: { stacked: true, title: {display: true, text: "Effectif"} } }, plugins: { legend: { position: 'top' }, datalabels: { display: true, color: 'white', font: { weight: 'bold', size: 9 }, formatter: (v) => v > 0 ? v : '' } } } });
+            }
+        }
+
+        function getProgressGraph(rawTotal) {
+            const barHeight = Math.min(100, Math.max(0, (rawTotal / 20) * 100));
+            const gradientStyle = `background: linear-gradient(to top, #ef4444 0%, #f97316 40%, #eab308 60%, #22c55e 80%, #15803d 100%); background-size: 100% 160px; background-position: bottom;`;
+            return `<div class="flex-none w-20 flex flex-col items-center justify-end mr-4"><p class="text-[7px] font-black text-slate-400 uppercase tracking-widest mb-1 text-center">Score / 20</p><div class="relative h-32 w-8 bg-slate-100 rounded-lg overflow-hidden border border-slate-200"><div class="absolute bottom-0 w-full transition-all duration-1000" style="height: ${barHeight}%; ${gradientStyle}"></div><div class="absolute bottom-1/2 w-full border-t border-dashed border-slate-900/30"></div></div><div class="mt-1 text-base font-black text-slate-800">${fmt(rawTotal)}</div></div>`;
+        }
+
+        function generateBulletins() {
+            const previewContainer = document.getElementById('bulletins-preview');
+            previewContainer.innerHTML = '';
+            studentData.slice(0, 20).forEach(student => {
+                const logoHtml = appConfig.logoBase64 ? `<img src="${appConfig.logoBase64}" class="bulletin-logo">` : `<div class="h-10 w-10 border border-indigo-100"></div>`;
+                const res = getMappedValue(student, 'RESULTAT');
+                const isAdmis = normalizeStr(res).includes('admis');
+                const rawTotal = parseGrade(getMappedValue(student, 'TOTAL'));
+                const bulletinHtml = `
+                    <div class="bulletin bg-white shadow-none border-indigo-900">
+                        <div class="flex justify-between items-center border-b-2 border-indigo-900 pb-2 mb-3">
+                            <div class="flex items-center gap-4">${logoHtml}<div><p class="text-[8px] font-black text-slate-400 uppercase tracking-widest mb-0.5">${appConfig.etabName}</p><h2 class="text-2xl font-black uppercase text-indigo-950 tracking-tighter leading-none">${getMappedValue(student, 'NOM')}</h2><p class="text-lg font-medium text-slate-600">${getMappedValue(student, 'PRENOM')}</p></div></div>
+                            <div class="text-right"><p class="text-sm font-black uppercase tracking-[0.2em] text-indigo-900 border-b border-indigo-900 mb-0.5 pb-0.5">Relevé de Notes</p><p class="text-[10px] font-bold text-slate-500 uppercase tracking-widest italic">Classe : <span class="text-indigo-950">${getMappedValue(student, 'CLASSE')}</span></p></div>
+                        </div>
+                        <div class="flex justify-between items-center bg-indigo-50/50 px-3 py-1.5 rounded-lg mb-3 italic text-[10px] font-semibold text-indigo-900 border border-indigo-100"><p>${appConfig.examTitle}</p><p class="uppercase tracking-widest">${appConfig.examDate}</p></div>
+                        <div class="flex-grow">
+                            <table class="w-full text-left border-collapse">
+                                <thead><tr class="bg-indigo-900 text-white text-[9px] font-black uppercase tracking-widest"><th class="p-2 rounded-tl-lg">Composantes de l'examen</th><th class="p-2 text-center rounded-tr-lg w-28">Note / 20</th></tr></thead>
+                                <tbody class="text-slate-800 text-xs">
+                                    <tr class="bg-indigo-50/70 border-b border-indigo-100"><td class="p-2 font-black italic text-indigo-900">Moyenne Annuelle (Année complète)</td><td class="p-2 text-center font-black text-lg text-indigo-950">${fmt(getMappedValue(student, 'MOY_G'))}</td></tr>
+                                    <tr class="border-b border-slate-100"><td class="p-2 font-bold pl-4 italic">Français (Examen)</td><td class="p-2 text-center font-bold">${fmt(getMappedValue(student, 'FRANCAIS'))}</td></tr>
+                                    <tr class="border-b border-slate-100 bg-slate-50/30"><td class="p-2 font-bold pl-4 italic">Mathématiques (Examen)</td><td class="p-2 text-center font-bold">${fmt(getMappedValue(student, 'MATHS'))}</td></tr>
+                                    <tr class="border-b border-slate-100"><td class="p-2 font-bold pl-4 italic">Histoire-Géographie (Examen)</td><td class="p-2 text-center font-bold">${fmt(getMappedValue(student, 'HG'))}</td></tr>
+                                    <tr class="border-b border-slate-100 bg-slate-50/30"><td class="p-2 font-bold pl-4 italic">EMC (Examen)</td><td class="p-2 text-center font-bold">${fmt(getMappedValue(student, 'EMC'))}</td></tr>
+                                    <tr class="border-b border-slate-100"><td class="p-2 font-bold pl-4 italic">Sciences (Examen)</td><td class="p-2 text-center font-bold">${fmt(getMappedValue(student, 'SCIENCES'))}</td></tr>
+                                    <tr class="border-b border-slate-100 bg-slate-50/30"><td class="p-2 font-bold pl-4 italic">Épreuve Orale (Examen)</td><td class="p-2 text-center font-bold">${fmt(getMappedValue(student, 'ORAL'))}</td></tr>
+                                    <tr class="bg-indigo-50/70 border-b-2 border-indigo-900"><td class="p-2 font-black italic text-indigo-900">Moyenne pondérée des épreuves terminales</td><td class="p-2 text-center font-black text-lg text-indigo-950">${fmt(getMappedValue(student, 'MOY_N'))}</td></tr>
+                                    <tr class="bg-indigo-50/10"><td class="p-3 font-black uppercase text-[10px] text-indigo-950 tracking-widest">TOTAL GÉNÉRAL SESSION</td><td class="p-3 text-center font-black text-2xl text-indigo-900 tracking-tighter">${fmt(getMappedValue(student, 'TOTAL'))}</td></tr>
+                                </tbody>
+                            </table>
+                        </div>
+                        <div class="mt-3 flex items-end">${getProgressGraph(rawTotal)}<div class="flex-grow flex gap-3"><div class="flex-1 p-3 rounded-xl border-2 border-indigo-900 h-24 flex flex-col justify-center"><p class="text-[8px] uppercase font-black text-slate-400 mb-0.5 tracking-widest">Admissibilité provisoire</p><p class="text-xl font-black ${isAdmis ? 'text-emerald-700' : 'text-slate-800'} tracking-tighter">${res}</p></div><div class="flex-1 p-3 rounded-xl border-2 border-indigo-900 h-24 flex flex-col justify-center"><p class="text-[8px] uppercase font-black text-slate-400 mb-0.5 tracking-widest">Mention obtenue</p><p class="text-xl font-black text-indigo-900 tracking-tighter uppercase leading-tight">${getMappedValue(student, 'MENTION') || 'SANS MENTION'}</p></div></div></div>
+                        <div class="mt-auto pt-3 border-t border-slate-100 flex justify-between text-[7px] font-black text-slate-400 uppercase tracking-widest italic text-center"><div>PERDIRFORMANCE - DOCUMENT INTERNE ÉTABLISSEMENT</div><div>ÉDITÉ LE ${new Date().toLocaleDateString('fr-FR')}</div></div>
+                    </div>`;
+                const div = document.createElement('div'); div.className = "max-w-3xl mx-auto w-full mb-8"; div.innerHTML = bulletinHtml; previewContainer.appendChild(div);
+            });
+        }
+
+        window.prepareAndPrint = () => {
+            const printArea = document.getElementById('print-area');
+            printArea.innerHTML = '';
+            studentData.forEach(student => {
+                const logoHtml = appConfig.logoBase64 ? `<img src="${appConfig.logoBase64}" class="bulletin-logo">` : `<div class="h-10 w-10 border border-indigo-100"></div>`;
+                const res = getMappedValue(student, 'RESULTAT');
+                const isAdmis = normalizeStr(res).includes('admis');
+                const rawTotal = parseGrade(getMappedValue(student, 'TOTAL'));
+                const bulletinHtml = `<div class="bulletin bg-white shadow-none border-indigo-900"><div class="flex justify-between items-center border-b-2 border-indigo-900 pb-2 mb-3"><div class="flex items-center gap-4">${logoHtml}<div><p class="text-[8px] font-black text-slate-400 uppercase tracking-widest mb-0.5">${appConfig.etabName}</p><h2 class="text-2xl font-black uppercase text-indigo-950 tracking-tighter leading-none">${getMappedValue(student, 'NOM')}</h2><p class="text-lg font-medium text-slate-600">${getMappedValue(student, 'PRENOM')}</p></div></div><div class="text-right"><p class="text-sm font-black uppercase tracking-[0.2em] text-indigo-900 border-b border-indigo-900 mb-0.5 pb-0.5">Relevé de Notes</p><p class="text-[10px] font-bold text-slate-500 uppercase tracking-widest italic">Classe : <span class="text-indigo-950">${getMappedValue(student, 'CLASSE')}</span></p></div></div><div class="flex justify-between items-center bg-indigo-50/50 px-3 py-1.5 rounded-lg mb-3 italic text-[10px] font-semibold text-indigo-900 border border-indigo-100"><p>${appConfig.examTitle}</p><p class="uppercase tracking-widest">${appConfig.examDate}</p></div><div class="flex-grow"><table class="w-full text-left border-collapse"><thead><tr class="bg-indigo-900 text-white text-[9px] font-black uppercase tracking-widest"><th class="p-2 rounded-tl-lg">Composantes de l'examen</th><th class="p-2 text-center rounded-tr-lg w-28">Note / 20</th></tr></thead><tbody class="text-slate-800 text-xs"><tr class="bg-indigo-50/70 border-b border-indigo-100"><td class="p-2 font-black italic text-indigo-900">Moyenne Annuelle (Année complète)</td><td class="p-2 text-center font-black text-lg text-indigo-950">${fmt(getMappedValue(student, 'MOY_G'))}</td></tr><tr class="border-b border-slate-100"><td class="p-2 font-bold pl-4 italic">Français (Examen)</td><td class="p-2 text-center font-bold">${fmt(getMappedValue(student, 'FRANCAIS'))}</td></tr><tr class="border-b border-slate-100 bg-slate-50/30"><td class="p-2 font-bold pl-4 italic">Mathématiques (Examen)</td><td class="p-2 text-center font-bold">${fmt(getMappedValue(student, 'MATHS'))}</td></tr><tr class="border-b border-slate-100"><td class="p-2 font-bold pl-4 italic">Histoire-Géographie (Examen)</td><td class="p-2 text-center font-bold">${fmt(getMappedValue(student, 'HG'))}</td></tr><tr class="border-b border-slate-100 bg-slate-50/30"><td class="p-2 font-bold pl-4 italic">EMC (Examen)</td><td class="p-2 text-center font-bold">${fmt(getMappedValue(student, 'EMC'))}</td></tr><tr class="border-b border-slate-100"><td class="p-2 font-bold pl-4 italic">Sciences (Examen)</td><td class="p-2 text-center font-bold">${fmt(getMappedValue(student, 'SCIENCES'))}</td></tr><tr class="border-b border-slate-100 bg-slate-50/30"><td class="p-2 font-bold pl-4 italic">Épreuve Orale (Examen)</td><td class="p-2 text-center font-bold">${fmt(getMappedValue(student, 'ORAL'))}</td></tr><tr class="bg-indigo-50/70 border-b-2 border-indigo-900"><td class="p-2 font-black italic text-indigo-900">Moyenne pondérée des épreuves terminales</td><td class="p-2 text-center font-black text-lg text-indigo-950">${fmt(getMappedValue(student, 'MOY_N'))}</td></tr><tr class="bg-indigo-50/10"><td class="p-3 font-black uppercase text-[10px] text-indigo-950 tracking-widest">TOTAL GÉNÉRAL SESSION</td><td class="p-3 text-center font-black text-2xl text-indigo-900 tracking-tighter">${fmt(getMappedValue(student, 'TOTAL'))}</td></tr></tbody></table></div><div class="mt-3 flex items-end">${getProgressGraph(rawTotal)}<div class="flex-grow flex gap-3"><div class="flex-1 p-3 rounded-xl border-2 border-indigo-900 h-24 flex flex-col justify-center"><p class="text-[8px] uppercase font-black text-slate-400 mb-0.5 tracking-widest">Admissibilité provisoire</p><p class="text-xl font-black ${isAdmis ? 'text-emerald-700' : 'text-slate-800'} tracking-tighter">${res}</p></div><div class="flex-1 p-3 rounded-xl border-2 border-indigo-900 h-24 flex flex-col justify-center"><p class="text-[8px] uppercase font-black text-slate-400 mb-0.5 tracking-widest">Mention obtenue</p><p class="text-xl font-black text-indigo-900 tracking-tighter uppercase leading-tight">${getMappedValue(student, 'MENTION') || 'SANS MENTION'}</p></div></div></div><div class="mt-auto pt-3 border-t border-slate-100 flex justify-between text-[7px] font-black text-slate-400 uppercase tracking-widest italic text-center"><div>PERDIRFORMANCE - DOCUMENT INTERNE ÉTABLISSEMENT</div><div>ÉDITÉ LE ${new Date().toLocaleDateString('fr-FR')}</div></div></div>`;
+                const d = document.createElement('div'); d.innerHTML = bulletinHtml; printArea.appendChild(d);
+            });
+            window.print();
+        };
+    </script>
+</body>
+</html>
